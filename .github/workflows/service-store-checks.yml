@@ -48,7 +48,7 @@ jobs:
           parser.feed(page.read_text(encoding="utf-8"))
           for ref in parser.refs:
               if ref:
-                  assert Path(ref).is_file(), f"Homepage references missing local asset: {ref}"
+                  assert Path(ref.lstrip("/")).is_file(), f"Homepage references missing local asset: {ref}"
 
           html = page.read_text(encoding="utf-8")
           for required in ("G-4RDWXQDC71", "application/ld+json", 'rel="canonical"', 'name="description"'):
