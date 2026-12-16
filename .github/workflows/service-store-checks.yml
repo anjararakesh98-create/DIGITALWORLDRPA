@@ -20,31 +20,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check JavaScript syntax
+      - name: Check retained JavaScript syntax
         run: |
-          node --check js/service-store.js
-          node --check js/admin.js
-          node --check js/client-dashboard.js
-          node --check js/client-workspace.js
-          node --check js/public-card.js
+          node --check js/unified-navigation.js
           node --check js/google-ads-conversions.js
-      - name: Check inline JavaScript syntax
-        run: |
-          node --input-type=module - <<'JS'
-          import fs from 'node:fs';
-          for (const file of ['create-account.html','client-login.html','client-dashboard.html','public-card.html']) {
-            const html=fs.readFileSync(file,'utf8');
-            for (const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)) {
-              if (match[1].trim()) new Function(match[1]);
-            }
-          }
-          console.log('Inline scripts are syntactically valid.');
-          JS
-      - name: Check required pages and local assets
+      - name: Check public homepage, local assets and SEO files
         run: |
           python - <<'PY'
           from html.parser import HTMLParser
           from pathlib import Path
+          import xml.etree.ElementTree as ET
+
           class Checker(HTMLParser):
               def __init__(self):
                   super().__init__()
@@ -55,17 +41,22 @@ jobs:
                       value = attrs.get(key, "")
                       if value and not value.startswith(("http://", "https://", "mailto:", "tel:", "#", "data:", "javascript:")):
                           self.refs.append(value.split("#", 1)[0].split("?", 1)[0])
-          pages = ("index.html","store.html","admin.html","business-card.html","create-account.html","client-login.html","client-dashboard.html","public-card.html")
-          for page in pages:
-              path = Path(page)
-              assert path.is_file(), f"Missing page: {page}"
-              parser = Checker()
-              parser.feed(path.read_text(encoding="utf-8"))
-              for ref in parser.refs:
-                  if ref:
-                      assert Path(ref).is_file(), f"{page} references missing local asset: {ref}"
-          import xml.etree.ElementTree as ET
+
+          page = Path("index.html")
+          assert page.is_file(), "Missing homepage"
+          parser = Checker()
+          parser.feed(page.read_text(encoding="utf-8"))
+          for ref in parser.refs:
+              if ref:
+                  assert Path(ref.lstrip("/")).is_file(), f"Homepage references missing local asset: {ref}"
+
+          html = page.read_text(encoding="utf-8")
+          for required in ("G-4RDWXQDC71", "application/ld+json", 'rel="canonical"', 'name="description"'):
+              assert required in html, f"Missing retained SEO/analytics element: {required}"
+          for retired in ("store.html", "business-card.html", "client-login.html", "admin.html"):
+              assert retired not in html, f"Homepage still references retired page: {retired}"
+
           ET.parse("sitemap.xml")
           assert "Sitemap: https://www.digitalworldrpa.in/sitemap.xml" in Path("robots.txt").read_text()
-          print("Required pages, local references, sitemap and robots file are valid.")
+          print("Public homepage assets, GA4, structured data, sitemap and robots file are valid.")
           PY
